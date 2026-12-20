@@ -459,7 +459,7 @@
     let langKey = 'es';
     let t = i18n[langKey];
 
-    // --- CATÁLOGO DE CATEGORÍAS ---
+    // --- CATÁLOGO DE CATEGORÍAS (10 en Alimentación + 10 en Hogar y Varios) ---
     const CATEGORIAS = [
         { id: 'Fruta', i18n: 'cat_fruit', icon: 'fas fa-apple-alt f', tab: 1, zona: 1 },
         { id: 'Verdura', i18n: 'cat_veg', icon: 'fas fa-carrot f', tab: 1, zona: 1 },
@@ -471,12 +471,12 @@
         { id: 'Pan/Bollería', i18n: 'cat_bread', icon: 'fas fa-bread-slice d', tab: 1, zona: 1 },
         { id: 'Legumbres/Pasta/Arroz', i18n: 'cat_pantry', icon: 'fas fa-bowl-rice d', tab: 1, zona: 2 },
         { id: 'Huevos', i18n: 'cat_eggs', icon: 'fas fa-egg d', tab: 1, zona: 2 },
-        { id: 'Aceites', i18n: 'cat_oils', icon: 'fas fa-oil-can d', tab: 1, zona: 2 },
-        { id: 'Conservas/Aceitunas', i18n: 'cat_canned', icon: 'fas fa-jar d', tab: 1, zona: 2 },
-        { id: 'Café/Cacao', i18n: 'cat_coffee', icon: 'fas fa-mug-hot d', tab: 1, zona: 2 },
-        { id: 'Bebidas', i18n: 'cat_drinks', icon: 'fas fa-wine-bottle l', tab: 1, zona: 2 },
-        { id: 'Dulces/Snacks', i18n: 'cat_snacks', icon: 'fas fa-cookie f', tab: 1, zona: 2 },
-        { id: 'Congelados', i18n: 'cat_frozen', icon: 'fas fa-snowflake l', tab: 1, zona: 5 },
+        { id: 'Aceites', i18n: 'cat_oils', icon: 'fas fa-oil-can d', tab: 2, zona: 2 },
+        { id: 'Conservas/Aceitunas', i18n: 'cat_canned', icon: 'fas fa-jar d', tab: 2, zona: 2 },
+        { id: 'Café/Cacao', i18n: 'cat_coffee', icon: 'fas fa-mug-hot d', tab: 2, zona: 2 },
+        { id: 'Bebidas', i18n: 'cat_drinks', icon: 'fas fa-wine-bottle l', tab: 2, zona: 2 },
+        { id: 'Dulces/Snacks', i18n: 'cat_snacks', icon: 'fas fa-cookie f', tab: 2, zona: 2 },
+        { id: 'Congelados', i18n: 'cat_frozen', icon: 'fas fa-snowflake l', tab: 2, zona: 5 },
         { id: 'Limpieza', i18n: 'cat_cleaning', icon: 'fas fa-broom h', tab: 2, zona: 4 },
         { id: 'Higiene', i18n: 'cat_hygiene', icon: 'fas fa-pump-soap h', tab: 2, zona: 4 },
         { id: 'Papel/Varios', i18n: 'cat_paper', icon: 'fas fa-toilet-paper h', tab: 2, zona: 4 },
@@ -1241,7 +1241,7 @@
         }
     }
 
-    // --- DESGLOSE DEL CARRO ---
+    // --- DESGLOSE DEL CARRO (pendientes arriba, marcados y categorías completadas abajo) ---
     function renderDesglose() {
         const cont = document.getElementById('lista-carro');
         if (!cont) return;
@@ -1261,11 +1261,21 @@
             grupos[cat].push({ it, idx });
         });
 
-        Object.keys(grupos).forEach(cat => {
-            const arr = grupos[cat];
+        const categoriasOrdenadas = Object.keys(grupos).sort((a, b) => {
+            const aOk = grupos[a].every(x => x.it.comprado);
+            const bOk = grupos[b].every(x => x.it.comprado);
+            if (aOk !== bOk) return aOk ? 1 : -1;
+            return obtenerZonaCat(a) - obtenerZonaCat(b);
+        });
+
+        categoriasOrdenadas.forEach(cat => {
+            const arr = [...grupos[cat]].sort((a, b) => {
+                if (!!a.it.comprado !== !!b.it.comprado) return a.it.comprado ? 1 : -1;
+                return a.idx - b.idx;
+            });
             const todosOk = arr.every(x => x.it.comprado);
             html += `<div class="carro-cat-grupo ${todosOk ? 'grupo-completado' : ''}">
-                <div class="carro-cat-titulo"><span>${escaparHTML(obtenerNombreCat(cat))}</span><span>${arr.length}</span></div>`;
+                <div class="carro-cat-titulo"><span>${todosOk ? '✅ ' : ''}${escaparHTML(obtenerNombreCat(cat))}</span><span>${arr.length}</span></div>`;
             arr.forEach(({ it, idx }) => {
                 const sub = ((parseFloat(it.precio) || 0) * (parseInt(it.unidades, 10) || 1)).toFixed(2);
                 html += `<div class="item-carro ${it.comprado ? 'completado' : ''}">
@@ -1390,6 +1400,27 @@
         mostrarToast(t.saved_history_toast);
     }
 
+    function toggleDetalleHistorial(idx) {
+        const d = document.getElementById(`hdet-${idx}`);
+        const f = document.getElementById(`hflecha-${idx}`);
+        if (!d) return;
+        const abierto = d.style.display === 'block';
+        d.style.display = abierto ? 'none' : 'block';
+        if (f) f.textContent = abierto ? '▾' : '▴';
+    }
+
+    function eliminarCompraHistorial(idx) {
+        const c = historialCompras[idx];
+        if (!c) return;
+        pedirConfirmacion('Eliminar Compra', `¿Borrar la compra de <strong>${escaparHTML(c.supermercado)}</strong> (${(parseFloat(c.total) || 0).toFixed(2)}€ · ${escaparHTML(c.fecha)})?`, 'Eliminar', () => {
+            historialCompras.splice(idx, 1);
+            guardarDB('compras_detalladas_v150', historialCompras);
+            renderHistorialDetallado();
+            renderUltimaCompraBanner();
+            mostrarToast('🗑️ Compra eliminada', 'info');
+        });
+    }
+
     function renderHistorialDetallado() {
         const cont = document.getElementById('lista-historial-detallado');
         if (!cont) return;
@@ -1400,15 +1431,19 @@
         cont.innerHTML = historialCompras.map((c, idx) => {
             const detalleItems = (c.items || []).map(it => `<div>• ${it.unidades}x ${escaparHTML(it.nombre)} (${((parseFloat(it.precio) || 0) * it.unidades).toFixed(2)}€)</div>`).join('');
             return `<div class="tarjeta-compra-guardada">
-                <div class="tarjeta-compra-header" onclick="const d=document.getElementById('hdet-${idx}'); d.style.display=d.style.display==='none'?'block':'none';">
+                <div class="tarjeta-compra-header" onclick="toggleDetalleHistorial(${idx})">
                     <span>🏪 ${escaparHTML(c.supermercado)} · <small>${escaparHTML(c.fecha)}</small></span>
-                    <span>${(parseFloat(c.total) || 0).toFixed(2)}€</span>
+                    <span style="display:inline-flex; align-items:center; gap:6px;">
+                        <span>${(parseFloat(c.total) || 0).toFixed(2)}€</span>
+                        <span id="hflecha-${idx}" style="font-size:13px; opacity:0.75;">▾</span>
+                    </span>
                 </div>
                 <div class="tarjeta-compra-detalle" id="hdet-${idx}" style="display:none;">
                     ${detalleItems}
                     <div style="display:flex; gap:6px; margin-top:8px;">
                         <button class="btn-mini" style="flex:1; background:var(--verde); color:white;" onclick="recomprarHistorial(${idx})">${escaparHTML(t.btn_reorder)}</button>
                         <button class="btn-mini" style="flex:1; background:var(--azul); color:white;" onclick="importarHistorialAFrecuentes(${idx})">${escaparHTML(t.btn_import_hist_freq)}</button>
+                        <button class="btn-mini" style="background:rgba(192,57,43,0.16); color:var(--rojo); padding:6px 10px;" onclick="eliminarCompraHistorial(${idx})" title="Eliminar compra">🗑️</button>
                     </div>
                 </div>
             </div>`;
